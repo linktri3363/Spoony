@@ -1,6 +1,6 @@
 _addon.name = 'Spoony'
 _addon.author = 'Linktri @ Asura'
-_addon.version = '1.1.2'
+_addon.version = '1.2.0'
 _addon.commands = {'spoony', 'songs'}
 
 -- Who has which bard songs, and for how long. Only reads what the game already sends; it never
@@ -10,18 +10,21 @@ local config = require('config')
 local res = require('resources')
 local ui = require('linkui')
 local tracker = require('tracker')
-local panel = require('panel')     -- on BRD: a table of everyone the toggle covers
-local strip = require('strip')     -- any other job: your own songs
+local view = require('view')
+local hud = require('hud')             -- the display, in EnemyBar2's look
+local window = require('config_ui')    -- the settings window (LinkUI)
 
 local settings = config.load({
-    pos = {x = 400, y = 300},           -- the BRD table
-    mine = {x = 400, y = 300},          -- your own songs, on any other job
+    pos = {x = 400, y = 300},           -- the display on BRD
+    mine = {x = 400, y = 300},          -- the display on any other job
+    window = {x = 500, y = 250},        -- the settings window
+    hud = {font = 'Grammara', size = 9},
+    show_button = true,
+    target = true,                      -- your target on its own line (BRD)
     button = {x = -9999, y = -9999},    -- -9999 = end of your button row
     open = true,
     scope = 'party',                    -- party, alliance, all
     trusts = true,
-    font_size = 10,
-    opacity = 0.75,
     guess = 240,                        -- seconds: a song from a bard whose songs never landed on you
     cap = 4,                            -- songs per bard on alliance members / outsiders (+1 with Clarion Call)
 })
@@ -116,7 +119,7 @@ local function groups(t)
     local target_id = target and target.id
     local picked                        -- the player you're targeting, if the toggle covers them
     for p = 1, scope == 'party' and 1 or 3 do
-        local g = {title = titles and (p == 1 and 'Your party' or 'Party ' .. p) or nil, rows = {}}
+        local g = {title = not titles and 'Songs' or p == 1 and 'Your party' or 'Party ' .. p, rows = {}}
         local any = false
         for _, r in ipairs(parties[p]) do
             if settings.trusts or not r.trust then
@@ -126,7 +129,7 @@ local function groups(t)
                 if r.id and r.id == target_id then r.target, picked = true, r end
             end
         end
-        if #g.rows > 0 and (any or p == 1) then out[#out + 1] = g end
+        if any then out[#out + 1] = g end
     end
     if scope == 'all' then
         local g = {title = 'Others', table = false, rows = {}}
@@ -143,60 +146,75 @@ local function groups(t)
             picked = {name = target.name or '?', songs = {}, target = true, ko = is_dead(target), unseen = true}
         end
     end
-    if picked then table.insert(out, 1, {title = 'Target', table = false, rows = {picked}}) end
+    if picked and settings.target and (#out > 0 or #picked.songs > 0) then
+        table.insert(out, 1, {title = 'Target', table = false, rows = {picked}})
+    end
     return out
 end
 
-local function redraw()
-    local t = now()
-    if panel.is_open() then panel.draw(groups(t)) end
-    if strip.is_on() then strip.draw(T:mine(t), t) end
+-- Shown while the settings window is open and there's nothing real to show, so you can place the display
+local function sample()
+    local function s(kind, tier, status, key, left) return {kind = kind, tier = tier, status = status, key = key, left = left, exact = true} end
+    if not bard then
+        return view.mine{{name = 'Valor Minuet V', lost = true}, {name = 'Honor March', left = 42, exact = true}, {name = 'Blade Madrigal', left = 291, exact = true}}
+    end
+    local a, b, c = s('March', 'Honor', 214, 417, 291), s('Minuet', 'V', 198, 398, 294), s('Madrigal', 'Blade', 199, 400, 42)
+    return view.groups{{title = 'Songs (sample)', rows = {{name = 'Linktri', songs = {a, b, c}}, {name = 'Tarutaru', songs = {a, c}}, {name = 'Galka', songs = {}, ko = true}}}}
 end
 
--- The table on BRD, your own songs on everything else. Follows job changes.
-local function sync(placing)
-    if settings.open and bard then
-        strip.close()
-        panel.open()
-    elseif settings.open then
-        if panel.is_open() then panel.close() end
-        if placing or not strip.is_on() then strip.open(now(), placing) end
-    else
-        if panel.is_open() then panel.close() end
-        strip.close()
-    end
+local ready = false             -- logged in, and not in a cutscene
+
+local function redraw()
+    if not ready or not settings.open then return hud.hide() end
+    local t = now()
+    local blocks = bard and view.groups(groups(t)) or not bard and view.mine(T:mine(t))
+    if #blocks == 0 and window.is_open() then blocks = sample() end
+    hud.draw(blocks)
 end
 
 local function show(on)
     settings.open = on
     save()
-    sync(on)
     redraw()
-end
-
--- The button and //spoony. Off BRD, a window that's on but hidden (no songs) comes up for a moment instead.
-local function toggle()
-    show(not (settings.open and (bard or strip.is_up())))
 end
 
 local function set_scope(scope)
     settings.scope = scope
     save()
     redraw()
+    window.refresh()
 end
 
-panel.init{
-    settings = function() return settings end, save = save, redraw = redraw,
-    on_scope = set_scope, on_close = function() show(false) end,
+local function next_scope()
+    set_scope(NEXT[settings.scope])
+    say('Showing: ' .. SCOPES[settings.scope] .. (bard and '' or '. That\'s for BRD; on other jobs you see your own songs.'))
+end
+
+hud.init{
+    font = function() return settings.hud.font, settings.hud.size end,
+    pos = function() return bard and settings.pos or settings.mine end,
+    save = save,
 }
-strip.init{settings = function() return settings end, save = save, on_close = function() show(false) end}
 
 local button = ui.launcher{
     name = 'Spoony', label = 'Songs', default_x = 710,
     pos = function() return settings.button end,
     set_pos = function(p) settings.button = p end,
-    on_click = toggle,
+    enabled = function() return settings.show_button end,
+    on_click = function() window.toggle(); redraw() end,
+    on_right = next_scope,
     save = save,
+}
+
+window.init{
+    settings = function() return settings end, save = save, show = show, set_scope = set_scope,
+    restyle = function() hud.reset(); redraw() end,
+    reset_pos = function() local p = bard and settings.pos or settings.mine; p.x, p.y = 400, 300; save(); redraw() end,
+    button = function() button:refresh() end,
+    status = function()
+        return bard and 'You\'re on BRD: showing ' .. SCOPES[settings.scope] .. '. Drag the display by its text.'
+            or 'You\'re not on BRD: showing your own songs. Drag the display by its text.'
+    end,
 }
 
 --------------------------------------------------------------------------------------------------
@@ -290,17 +308,20 @@ windower.register_event('prerender', function()
     if c < next_tick then return end
     next_tick = c + 0.25
     local t = now()
-    if not update_roster(t) then return end
-    T:tick(t)
-    sync()
+    local was = bard
+    local ok = update_roster(t)
+    local me = windower.ffxi.get_player()
+    ready = ok and me ~= nil and me.status ~= 4
+    if ok then T:tick(t) end
     redraw()
+    if was ~= bard then window.refresh() end
 end)
 
 windower.register_event('mouse', function(kind, x, y, delta, blocked)
     if blocked then return end
     if button:mouse(kind, x, y, delta) then return true end
-    if panel.mouse(kind, x, y, delta) then return true end
-    if strip.mouse(kind, x, y, delta) then return true end
+    if window.mouse(kind, x, y, delta) then return true end
+    if hud.mouse(kind, x, y) then return true end
 end)
 
 local function begin()
@@ -309,7 +330,6 @@ local function begin()
     if not SCOPES[settings.scope] then settings.scope = 'party' end
     button:refresh()
     update_roster(now())
-    sync()
 end
 
 windower.register_event('login', begin)
@@ -332,8 +352,9 @@ end)
 windower.register_event('logout', function()
     T:reset()
     roster, parties, ids, down = {}, {}, {}, {}
-    if panel.is_open() then panel.close() end
-    strip.close()
+    ready = false
+    hud.hide()
+    window.close()
 end)
 
 --------------------------------------------------------------------------------------------------
@@ -341,13 +362,14 @@ end)
 --------------------------------------------------------------------------------------------------
 local HELP = {
     'Commands (//spoony or //songs):',
-    '  //spoony - Show or hide the window (same as the Songs button)',
+    '  //spoony - Settings (same as the Songs button)',
+    '  show | hide - The display; drag it by its text',
     '  party | alliance | all - On BRD: who to show; next - switch to the next one',
     '  trusts - Show or hide trusts',
-    '  size <8-16> - Text size;  opacity <20-100> - Background',
+    '  size <6-20> - Text size;  font <name> - Font (Grammara is EnemyBar2\'s)',
     '  guess <seconds> - Assumed duration for a bard whose songs never landed on you (now %d)',
     '  cap <2-5> - Song limit per bard outside your party (now %d)',
-    '  clear - Forget everything outside your party;  button - Put the button back in your row',
+    '  clear - Forget everything outside your party;  button - Bring the Songs button back to your row',
     '  debug - Print the raw song timers, for bug reports',
 }
 
@@ -359,29 +381,35 @@ local function number(key, value, low, high, label)
     say(label .. ': ' .. settings[key])
 end
 
-windower.register_event('addon command', function(command, value)
-    command = (command or 'toggle'):lower()
-    if command == 'toggle' then toggle()
+windower.register_event('addon command', function(command, value, ...)
+    command = (command or 'config'):lower()
+    if command == 'config' then window.toggle(); redraw()
     elseif command == 'show' then show(true)
     elseif command == 'hide' then show(false)
-    elseif SCOPES[command] or command == 'next' then
-        set_scope(command == 'next' and NEXT[settings.scope] or command)
-        say('Showing: ' .. SCOPES[settings.scope] .. (bard and '' or '. That\'s for BRD; on other jobs you see your own songs.'))
+    elseif command == 'next' then next_scope()
+    elseif SCOPES[command] then
+        set_scope(command)
+        say('On BRD, showing: ' .. SCOPES[command])
     elseif command == 'trusts' then
         settings.trusts = not settings.trusts
         save(); redraw()
         say('Trusts ' .. (settings.trusts and 'shown.' or 'hidden.'))
-    elseif command == 'size' then number('font_size', value, 8, 16, 'Text size'); panel.reload(); strip.reload()
-    elseif command == 'opacity' then
-        local v = tonumber(value)
-        if v then settings.opacity = math.max(20, math.min(100, v)) / 100; save(); panel.reload(); strip.reload() end
-        say(('Opacity: %d%%'):format(settings.opacity * 100 + 0.5))
+    elseif command == 'size' then
+        if tonumber(value) then settings.hud.size = math.max(6, math.min(20, math.floor(tonumber(value)))); save(); hud.reset(); redraw() end
+        say('Text size: ' .. settings.hud.size)
+    elseif command == 'font' then
+        if value then settings.hud.font = table.concat({value, ...}, ' '); save(); hud.reset(); redraw() end
+        say('Font: ' .. settings.hud.font)
     elseif command == 'guess' then number('guess', value, 120, 900, 'Assumed duration')
     elseif command == 'cap' then number('cap', value, 2, 5, 'Song limit')
     elseif command == 'clear' then
         for id, m in pairs(T.members) do if not m.list then T.members[id] = nil end end
         say('Cleared.')
-    elseif command == 'button' then button:reset()
+    elseif command == 'button' then
+        settings.show_button = true
+        button:refresh()
+        button:reset()
+        say(('The Songs button is at the end of your button row (%d, %d). Drag it anywhere.'):format(settings.button.x, settings.button.y))
     elseif command == 'debug' then
         local t = now()
         say(('v%s  %s  PC clock %s'):format(_addon.version, bard and 'BRD' or 'not BRD', os.date('%Y-%m-%d %H:%M:%S')))
@@ -393,4 +421,5 @@ windower.register_event('addon command', function(command, value)
     else
         for _, line in ipairs(HELP) do windower.add_to_chat(207, (line:gsub('%%d', function() return line:find('guess') and settings.guess or settings.cap end))) end
     end
+    window.refresh()
 end)

@@ -11,6 +11,8 @@ local function obj(t)
   function o:show() self._shown = true end
   function o:hide() self._shown = false end
   function o:size(w, h) self._size = {w, h} end
+  function o:extents() local w, n = 0, 0 for l in (self._text:gsub('\\cs%b()', ''):gsub('\\cr', '') .. '\n'):gmatch('(.-)\n') do n = n + 1; w = math.max(w, #l) end return w * 6, n * 14 end
+  function o:hover(x, y) local w, h = self:extents() return self._shown and x >= self._pos[1] and x <= self._pos[1] + w and y >= self._pos[2] and y <= self._pos[2] + h end
   function o:color() end function o:alpha() end function o:destroy() self._dead = true end
   return o
 end

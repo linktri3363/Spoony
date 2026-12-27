@@ -3,10 +3,10 @@
 Shows which bard songs everyone has, and how long each one has left. When someone dies or gets dispelled, you can
 see what's still up and what needs a re-sing.
 
-             March  Minuet  Minuet  Madrigal
-             Honor  V       IV      Blade
-    Linktri  5:14   5:17    5:20    5:22
-    Lacia    5:14   --      5:20    5:22
+    Songs    March  Madrigal  Minuet  Minuet
+             Honor  Blade     V       IV
+    Linktri  5:14   5:22      5:17    5:20
+    Lacia    5:14   5:22      --      5:20
     Ripapa   KO
 
 (Sample names and times.)
@@ -22,8 +22,16 @@ Clone this repo into `Windower/addons` so the folder is named `Spoony`, then:
 
     //lua load spoony
 
-A **Songs** button joins your button row. Click it to show or hide the window. Drag the button or the window's top
-bar to move them.
+The display is plain text on screen in [EnemyBar2](https://github.com/linktri3363/EnemyBar2)'s look. Drag it by its
+text to move it. It hides when there are no songs to show.
+
+## The Songs button
+
+A **Songs** button joins your button row (Hub, EB2 and so on).
+
+- **Click:** opens the settings window. While it's open, a sample shows if nobody has songs, so you can place the display.
+- **Right-click:** switches between Party, Alliance and All players (on BRD).
+- Can't find it? Type `//spoony button`.
 
 ## On any other job
 
@@ -32,13 +40,12 @@ bar to move them.
     Blade Madrigal  4:51
 
 Your own songs, soonest to end first. Every time is exact. A song you lose early (dispelled, KO) stays up as `LOST`
-for 10 seconds. The window hides when you have no songs; click the **Songs** button to bring it up for a few seconds
-so you can move it.
+for 10 seconds. It has its own spot on screen, separate from the BRD display.
 
 ## On BRD: who it shows
 
-Click **Party**, **Alliance** or **All** at the top of the window. If you target someone the toggle covers, they're
-also shown on their own line at the top.
+Choose Party, Alliance or All players in the settings, or right-click the Songs button. If you target someone that
+covers, they're also shown on their own line at the top (you can turn that off).
 
 | Who | Which songs | Time left |
 |---|---|---|
@@ -62,7 +69,7 @@ or before you loaded Spoony, won't show, and a song can stay up after it was rea
 
 Times use your PC's clock. If they're all off by the same amount, sync your clock in Windows settings.
 
-Orange is under a minute, red is under 30 seconds.
+White is exact and blue is an estimate. Orange is under a minute, red is under 30 seconds.
 
 Estimates use how long that bard's songs last on you. Until one has landed on you, Spoony assumes 4 minutes
 (`//spoony guess` changes that). Troubadour doubles the estimate.
@@ -73,16 +80,17 @@ Estimates use how long that bard's songs last on you. Until one has landed on yo
 
 | Command | What it does |
 |---|---|
-| `//spoony` | Show or hide the window |
+| `//spoony` | Open the settings window |
+| `//spoony show` / `hide` | The display |
 | `//spoony party` / `alliance` / `all` | On BRD: who to show |
 | `//spoony next` | Switch to the next of those (handy for a keybind) |
 | `//spoony trusts` | Show or hide trusts |
-| `//spoony size <8-16>` | Text size |
-| `//spoony opacity <20-100>` | Background |
+| `//spoony size <6-20>` | Text size |
+| `//spoony font <name>` | Font |
 | `//spoony guess <seconds>` | Assumed duration for a bard whose songs never landed on you |
 | `//spoony cap <2-5>` | Songs per bard outside your party (4; Clarion Call adds one) |
 | `//spoony clear` | Forget everyone the game doesn't report on |
-| `//spoony button` | Put the button back in your row |
+| `//spoony button` | Bring the Songs button back to your row |
 | `//spoony debug` | Print the raw song timers, for bug reports |
 
 Spoony only reads what the game already sends. It never sends anything to the server.

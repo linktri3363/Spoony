@@ -1,9 +1,26 @@
 dofile('tests/harness.lua')
 os.execute('mkdir -p /tmp/spoony_test/x; rm -f /tmp/spoony_test/linkui_buttons.txt')
 dofile('Spoony.lua')
-local panel = require('panel')
+local hud, window = require('hud'), require('config_ui')
 local good, bad = 0, 0
-local function plain() return (panel.text():gsub('\\cs%b()', ''):gsub('\\cr', '')) end
+-- The screen as text: texts sharing a top edge are columns; put their lines side by side
+local function plain()
+  local out, l, i = {}, hud.layout(), 1
+  while i <= #l do
+    local y, lines = l[i].y, {}
+    while l[i] and l[i].y == y do
+      if not l[i].item.t._shown then error('hidden column') end
+      local n, k = 0, 0
+      local clean = l[i].item.str:gsub('\\cs%b()', ''):gsub('\\cr', '')
+      for s in (clean .. '\n'):gmatch('(.-)\n') do k = k + 1; n = math.max(n, #s); lines[k] = (lines[k] or '') end
+      k = 0
+      for s in (clean .. '\n'):gmatch('(.-)\n') do k = k + 1; lines[k] = lines[k] .. s .. (' '):rep(n - #s + 2) end
+      i = i + 1
+    end
+    for _, s in ipairs(lines) do out[#out + 1] = s end
+  end
+  return table.concat(out, '\n')
+end
 local function row(name) for l in (plain() .. '\n'):gmatch('(.-)\n') do if l:find(name, 1, true) == 1 then return (l:gsub('%s+', ' '):gsub(' $', '')) end end return 'NO ROW' end
 local function eq(what, got, want) if got == want then good = good + 1 else bad = bad + 1; print('FAIL ' .. what .. '\n  got  <' .. tostring(got) .. '>\n  want <' .. tostring(want) .. '>') end end
 local function cmd(...) fire('addon command', ...) end
@@ -11,7 +28,7 @@ local function cols() local a = {} for l in (plain() .. '\n'):gmatch('(.-)\n') d
 
 fire('load')
 wait(1)
-eq('starts empty', row('Linktri'), 'Linktri no songs')
+eq('nothing on screen with no songs', plain(), '')
 
 -- 1. AoE songs that hit you too: exact time for everyone
 sing(ME, 417, {ME, ALLY, WHM}); mine{{214, 330}}; party{[ALLY] = {214}, [WHM] = {214}}
@@ -22,7 +39,7 @@ sing(ME, 397, {ME, ALLY, WHM}); mine{{214, 324}, {198, 327}, {198, 330}}; party{
 wait(10)
 eq('you', row('Linktri'), 'Linktri 5:14 5:17 5:20')
 eq('party member shares your exact time', row('Lacia'), 'Lacia 5:14 5:17 5:20')
-eq('header names the songs', cols()[1]:gsub('%s+', ' ') .. cols()[2]:gsub('%s+', ' '), ' March Minuet Minuet  Honor V IV ')
+eq('header names the songs', cols()[1]:gsub('%s+', ' ') .. cols()[2]:gsub('%s+', ' '), 'Songs March Minuet Minuet  Honor V IV ')
 print(plain())
 
 -- 2. dispel on yourself: known exactly, even with two Minuets
@@ -58,7 +75,7 @@ eq('which are IV and III', cols()[2]:gsub('%s+', ' '), ' IV III ')
 
 -- 6. you were out of range: estimate from that bard's last known duration; Troubadour doubles it
 wait(330); mine{}; party{[ALLY] = {}, [WHM] = {}}; wait(6)
-eq('ran out', row('Lacia'), 'Lacia no songs')
+eq('ran out: hidden', plain(), '')
 sing(ME, 420, {ALLY}); party{[ALLY] = {214}, [WHM] = {}}; wait(2)
 eq('estimate', row('Lacia'), 'Lacia ~5:28')
 mine{{348, 60}}; sing(ME, 417, {ALLY}); party{[ALLY] = {214, 214}, [WHM] = {}}; wait(2)
@@ -114,20 +131,34 @@ print('\n' .. plain())
 wait(400); eq('others expire', row('Passerby'), 'NO ROW')
 fire('zone change')
 
--- 11. window and button
-local win = panel.window()
+-- 11. the Songs button, the settings window, and dragging the display
 local function click(x, y) fire('mouse', 0, x, y, 0, false); fire('mouse', 1, x, y, 0, false); return fire('mouse', 2, x, y, 0, false) end
-click(win:center('party')); eq('Party button', SETTINGS.scope, 'party')
-click(win:center('all')); eq('All button', SETTINGS.scope, 'all')
-click(win:center('help')); eq('legend', plain():find('missing', 1, true) ~= nil, true); click(win:center('help'))
-click(win:center('close')); eq('closed', panel.is_open(), false)
-click(SETTINGS.button.x + 5, SETTINGS.button.y + 5); eq('Songs button opens it', panel.is_open(), true)
+local function press(id) click(window.window():center(id)) end
+local function setting(label) for i = 1, 20 do local w = window.window():get('lbl' .. i); if w and w.text == label then return i end end error(label) end
+eq('button at its place', require('linkui').dock.read()[1].name, 'Spoony')
+mine{}; party{[ALLY] = {}, [WHM] = {}}; cmd('clear'); wait(10); eq('nothing to show', plain(), '')
+click(SETTINGS.button.x + 5, SETTINGS.button.y + 5); wait(1)
+eq('Songs button opens settings', window.is_open(), true)
+eq('sample while settings are open', cols()[1]:gsub('%s+', ' '), 'Songs (sample) March Madrigal Minuet ')
+cmd('party'); press('val' .. setting('On BRD, show')); eq('scope from settings', SETTINGS.scope, 'alliance')
+press('val' .. setting('Show trusts')); eq('trusts off', SETTINGS.trusts, false); press('lbl' .. setting('Show trusts'))
+press('plus' .. setting('Text size')); eq('size', SETTINGS.hud.size, 10)
+press('minus' .. setting('Unknown bard\'s songs last')); eq('guess', SETTINGS.guess, 225)
+press('val' .. setting('Font')); eq('font', SETTINGS.hud.font, 'Arial')
+wait(1)
 local x0, y0 = SETTINGS.pos.x, SETTINGS.pos.y
-fire('mouse', 1, x0 + 10, y0 + 8, 0, false); fire('mouse', 0, x0 + 60, y0 + 28, 0, false); fire('mouse', 2, x0 + 60, y0 + 28, 0, false)
-eq('drag', SETTINGS.pos.x .. ',' .. SETTINGS.pos.y, (x0 + 50) .. ',' .. (y0 + 20))
-eq('clicks outside pass through', click(5, 5) or false, false)
-cmd('size', '12'); cmd('opacity', '50'); cmd('guess', '300'); cmd('cap', '5'); cmd('help'); cmd('button'); cmd('next')
-eq('settings', SETTINGS.font_size .. ' ' .. SETTINGS.opacity .. ' ' .. SETTINGS.guess .. ' ' .. SETTINGS.cap .. ' ' .. SETTINGS.scope, '12 0.5 300 5 party')
+fire('mouse', 1, x0 + 5, y0 + 5, 0, false); fire('mouse', 0, x0 + 55, y0 + 25, 0, false); fire('mouse', 2, x0 + 55, y0 + 25, 0, false)
+eq('drag the display by its text', SETTINGS.pos.x .. ',' .. SETTINGS.pos.y, (x0 + 50) .. ',' .. (y0 + 20))
+eq('texts moved along', hud.layout()[1].item.t:pos(), x0 + 50)
+press('val' .. setting('Display position')); eq('position reset', SETTINGS.pos.x, 400)
+eq('clicks elsewhere pass through', click(5, 5) or false, false)
+press('val' .. setting('Show songs on screen')); wait(1); eq('display off', plain(), ''); cmd('show')
+press('close'); wait(1); eq('sample gone', plain(), '')
+fire('mouse', 4, SETTINGS.button.x + 5, SETTINGS.button.y + 5, 0, false); eq('right-click button: next', SETTINGS.scope, 'all')
+SETTINGS.show_button = false; cmd('button'); eq('//spoony button brings it back', SETTINGS.show_button and CHAT[#CHAT]:find('end of your button row', 1, true) ~= nil, true)
+cmd('font', 'Trebuchet', 'MS'); eq('font with a space', SETTINGS.hud.font, 'Trebuchet MS')
+cmd('size', '9'); cmd('guess', '300'); cmd('cap', '5'); cmd('help'); cmd('party'); cmd(); eq('//spoony', window.is_open(), true); cmd()
+eq('settings', SETTINGS.hud.size .. ' ' .. SETTINGS.guess .. ' ' .. SETTINGS.cap .. ' ' .. SETTINGS.scope, '9 300 5 party')
 
 -- 12. someone leaves the party; relog
 PARTY.p1 = nil; wait(1); eq('left the party', row('Lacia'), 'NO ROW')
@@ -140,42 +171,38 @@ cmd('debug'); eq('debug', CHAT[#CHAT], 'Spoony:   Minuet: 328s left')
 -- 13. on BRD: whoever you target is picked out, if the toggle covers them
 cmd('party'); wait(1)
 TARGET = WHM; wait(1)
-eq('target on top', cols()[1] .. '/' .. cols()[2]:gsub('%s+', ' '), 'Target/Ripapa Minuet V 5:26 ')
-TARGET = ALLI; wait(1); eq('alliance target, party toggle', cols()[1] ~= 'Target', true)
-cmd('alliance'); wait(1); eq('alliance target, alliance toggle', cols()[2]:gsub('%s+', ' '), 'Tanky no songs')
-TARGET = OUT; wait(1); eq('outsider, alliance toggle', cols()[1] ~= 'Target', true)
-cmd('all'); wait(1); eq('outsider, all toggle', cols()[2]:gsub('%s+', ' '), 'Passerby none seen')
+eq('target on top', cols()[1]:gsub('%s+', '') .. '/' .. cols()[2]:gsub('%s+', ' '), 'Target/Ripapa Minuet V 5:26 ')
+TARGET = ALLI; wait(1); eq('alliance target, party toggle', cols()[1]:find('Target') == nil, true)
+cmd('alliance'); wait(1); eq('alliance target, alliance toggle', cols()[2]:gsub('%s+', ' '), 'Tanky no songs ')
+TARGET = OUT; wait(1); eq('outsider, alliance toggle', cols()[1]:find('Target') == nil, true)
+cmd('all'); wait(1); eq('outsider, all toggle', cols()[2]:gsub('%s+', ' '), 'Passerby none seen ')
 sing(OUT, 418, {OUT}); wait(1); eq('outsider with a song', cols()[2]:gsub('%s+', ' '), 'Passerby Aria ~4:59 ')
 TARGET = nil; cmd('party')
 
 -- 14. any other job: only your own songs
-local strip = require('strip')
-local function own() return (strip.text():gsub('\\cs%b()', ''):gsub('\\cr', ''):gsub(' +', ' ')) end
+local function own() local s = {} for i, l in ipairs(cols()) do if i > 1 then s[#s + 1] = l:gsub('%s+', ' '):gsub(' $', '') end end return table.concat(s, '\n') end
 PLAYER.main_job = 'WAR'; mine{}; wait(20)
-eq('table closed off BRD', panel.is_open(), false)
-eq('hidden with no songs', strip.is_up(), false)
+eq('hidden with no songs', plain(), '')
 sing(BRD2, 417, {ME, WHM}); mine{{214, 330}}; wait(2)
 sing(BRD2, 378, {ME, WHM}); mine{{214, 328}, {195, 120}}; wait(2)
 eq('own songs, soonest first', own(), "Army's Paeon 1:58\nHonor March 5:26")
 sing(BRD2, 398, {ME, WHM}); mine{{214, 326}, {198, 330}}; wait(2)
 eq('overwritten is not LOST', own(), 'Honor March 5:24\nValor Minuet V 5:28')
-print('\n' .. (strip.text():gsub('\\cs%b()', '')))
+print('\n' .. plain())
 fire('action', {actor_id = 0x1001000, category = 4, param = 260, targets = {{id = ME, actions = {{message = 341, param = 198}}}}}); mine{{214, 324}}; wait(2)
 eq('dispelled', own(), 'Valor Minuet V LOST\nHonor March 5:22')
 wait(11); eq('LOST goes away', own(), 'Honor March 5:11')
 MOBS[ME].status = 3; wait(1); eq('KO', own(), 'Honor March LOST')
-mine{}; wait(12); eq('hidden after KO', strip.is_up(), false); MOBS[ME].status = 0
+mine{}; wait(12); eq('hidden after KO', plain(), ''); MOBS[ME].status = 0
 sing(BRD2, 417, {ME}); mine{{214, 330}}; wait(330); mine{}; wait(3)
-eq('ran out normally: no LOST', strip.is_up(), false)
-local sb = SETTINGS.button
-click(sb.x + 5, sb.y + 5); eq('button brings it up empty, to place it', own(), 'No songs')
-local mx, my = SETTINGS.mine.x, SETTINGS.mine.y
-fire('mouse', 1, mx + 10, my + 8, 0, false); fire('mouse', 0, mx + 40, my + 18, 0, false); fire('mouse', 2, mx + 40, my + 18, 0, false)
-eq('own drag spot', SETTINGS.mine.x - mx .. ',' .. SETTINGS.mine.y - my, '30,10')
-wait(12); eq('hides again', strip.is_up(), false); eq('still on', SETTINGS.open, true)
-sing(BRD2, 417, {ME}); mine{{214, 330}}; wait(2); eq('back with a song', strip.is_up(), true)
-click(strip.window():center('close')); wait(2); eq('X turns it off', strip.is_up() or SETTINGS.open, false)
-cmd(); wait(1); eq('on again', strip.is_up(), true)
-PLAYER.main_job = 'BRD'; wait(1); eq('back to BRD', panel.is_open() and not strip.is_up(), true)
+eq('ran out normally: no LOST', plain(), '')
+cmd(); wait(1); eq('own sample', own(), 'Valor Minuet V LOST\nHonor March 0:42\nBlade Madrigal 4:51')
+local mx, my, bx = SETTINGS.mine.x, SETTINGS.mine.y, SETTINGS.pos.x
+fire('mouse', 1, mx + 5, my + 5, 0, false); fire('mouse', 0, mx + 35, my + 15, 0, false); fire('mouse', 2, mx + 35, my + 15, 0, false)
+eq('own spot, BRD spot untouched', SETTINGS.mine.x - mx .. ',' .. SETTINGS.mine.y - my .. ',' .. SETTINGS.pos.x - bx, '30,10,0')
+cmd(); wait(1); eq('hides again', plain(), '')
+sing(BRD2, 417, {ME}); mine{{214, 330}}; wait(2); eq('back with a song', own(), 'Honor March 5:28')
+PLAYER.status = 4; wait(1); eq('hidden in cutscenes', plain(), ''); PLAYER.status = 0
+PLAYER.main_job = 'BRD'; wait(1); eq('back to BRD', cols()[1]:gsub('%s+', ' '), 'Songs March Minuet ')
 print(('\n%d passed, %d failed'):format(good, bad))
 if bad > 0 then os.exit(1) end
