@@ -1,6 +1,6 @@
 _addon.name = 'Spoony'
 _addon.author = 'Linktri @ Asura'
-_addon.version = '1.1.0'
+_addon.version = '1.1.1'
 _addon.commands = {'spoony', 'songs'}
 
 -- Who has which bard songs, and for how long. Only reads what the game already sends; it never
@@ -201,6 +201,16 @@ local button = ui.launcher{
 --------------------------------------------------------------------------------------------------
 -- What the game sends
 --------------------------------------------------------------------------------------------------
+-- Little-endian numbers out of a packet
+local function u16(data, at)
+    local a, b = data:byte(at, at + 1)
+    return a + b * 0x100
+end
+local function u32(data, at)
+    local a, b, c, d = data:byte(at, at + 3)
+    return a + b * 0x100 + c * 0x10000 + d * 0x1000000
+end
+
 local blank_next = false        -- the first buff list after zoning is empty
 
 local function my_buffs(data)
@@ -214,9 +224,9 @@ local function my_buffs(data)
     T.me = me.id
     local t, list = now(), {}
     for i = 1, 32 do
-        local id = data:unpack('H', i * 2 + 7)
+        local id = u16(data, i * 2 + 7)
         if id ~= 0 and id ~= 255 then
-            local ends = data:unpack('I', i * 4 + 0x45) / 60 + VANA_EPOCH
+            local ends = u32(data, i * 4 + 0x45) / 60 + VANA_EPOCH
             list[#list + 1] = {id = id, expires = t + (ends - t + WRAP / 2) % WRAP - WRAP / 2}
         end
     end
@@ -230,7 +240,7 @@ local function party_buffs(data)
     local t = now()
     for k = 0, 4 do
         local at = k * 48 + 5
-        local id = data:unpack('I', at)
+        local id = u32(data, at)
         if id ~= 0 then
             local list = {}
             for i = 0, 31 do
@@ -252,12 +262,12 @@ windower.register_event('incoming chunk', function(id, data)
     elseif id == 0x076 then
         party_buffs(data)
     elseif id == 0x037 and #data >= 0x44 then
-        local diff = data:unpack('I', 0x41) + VANA_EPOCH - (start + os.clock())
+        local diff = u32(data, 0x41) + VANA_EPOCH - (start + os.clock())
         -- whole seconds only, so ignore small differences or the timers would jitter
         if math.abs(diff) < 86400 and math.abs(diff - offset) > 1.5 then offset = diff end
     elseif id == 0x0DD and #data > 0x29 then
         local name = data:sub(0x29):match('^%a+')
-        if name and #name >= 3 then ids[name] = data:unpack('I', 5) end
+        if name and #name >= 3 then ids[name] = u32(data, 5) end
     elseif id == 0x00A then
         blank_next = true
     end

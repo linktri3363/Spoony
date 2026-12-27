@@ -24,12 +24,8 @@ for id, s in pairs({
   [418] = {'Aria of Passion', 213}, [419] = {'Advancing March', 214}, [420] = {'Victory March', 214}, [450] = {'Lightning Carol II', 216}, [470] = {"Sentinel's Scherzo", 222},
   [463] = {'Foe Lullaby', 2}}) do spells[id] = {id = id, en = s[1], status = s[2], type = 'BardSong', duration = 120} end
 package.preload.resources = function() return {spells = spells} end
-function string.unpack(s, f, at)
-  local n = f == 'H' and 2 or 4
-  local v = 0
-  for i = n, 1, -1 do v = v * 256 + s:byte(at + i - 1) end
-  return v
-end
+-- Like Windower: a string method that doesn't exist is an error (string.unpack needs the pack library)
+debug.setmetatable('', {__index = function(_, k) return string[k] or error(('"%s" is not defined for strings'):format(tostring(k)), 2) end})
 function pack(n, v) local s = '' for _ = 1, n do s = s .. string.char(v % 256); v = math.floor(v / 256) end return s end
 
 ME, ALLY, WHM, TRUST, ALLI, OUT, BRD2 = 101, 102, 103, 0x1000005, 201, 301, 202
