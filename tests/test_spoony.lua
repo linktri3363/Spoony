@@ -129,14 +129,14 @@ eq('clicks outside pass through', click(5, 5) or false, false)
 cmd('size', '12'); cmd('opacity', '50'); cmd('guess', '300'); cmd('cap', '5'); cmd('help'); cmd('button'); cmd('next')
 eq('settings', SETTINGS.font_size .. ' ' .. SETTINGS.opacity .. ' ' .. SETTINGS.guess .. ' ' .. SETTINGS.cap .. ' ' .. SETTINGS.scope, '12 0.5 300 5 party')
 
--- 12. someone leaves the party, PC clock 5 minutes off
+-- 12. someone leaves the party; relog
 PARTY.p1 = nil; wait(1); eq('left the party', row('Lacia'), 'NO ROW')
 fire('logout'); INFO.logged_in = false; wait(1); INFO.logged_in = true; fire('login')
-local real = server
-server = function() return real() + 300 end
-fire('incoming chunk', 0x037, ('\0'):rep(0x40) .. pack(4, math.floor(server())) .. ('\0'):rep(8))
+-- the homepoint countdown in 0x037 (66 minutes ahead) must not be taken for the time
+fire('incoming chunk', 0x037, ('\0'):rep(0x3C) .. pack(4, 237600) .. pack(4, math.floor(server() + 3960)) .. ('\0'):rep(8))
 sing(ME, 398, {ME, WHM}); mine{{198, 330}}; party{[WHM] = {198}}; wait(2)
-eq('wrong PC clock', row('Ripapa'):match('5:2[789]') ~= nil, true)
+eq('0x037 ignored', row('Ripapa'):match('5:2[789]') ~= nil, true)
+cmd('debug'); eq('debug', CHAT[#CHAT], 'Spoony:   Minuet: 328s left')
 -- 13. on BRD: whoever you target is picked out, if the toggle covers them
 cmd('party'); wait(1)
 TARGET = WHM; wait(1)

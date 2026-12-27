@@ -60,6 +60,8 @@ or before you loaded Spoony, won't show, and a song can stay up after it was rea
 | `?` under a song's name | They have it, but it was sung before Spoony was watching |
 | `--` | Missing: someone else in that party has it |
 
+Times use your PC's clock. If they're all off by the same amount, sync your clock in Windows settings.
+
 Orange is under a minute, red is under 30 seconds.
 
 Estimates use how long that bard's songs last on you. Until one has landed on you, Spoony assumes 4 minutes
@@ -81,6 +83,7 @@ Estimates use how long that bard's songs last on you. Until one has landed on yo
 | `//spoony cap <2-5>` | Songs per bard outside your party (4; Clarion Call adds one) |
 | `//spoony clear` | Forget everyone the game doesn't report on |
 | `//spoony button` | Put the button back in your row |
+| `//spoony debug` | Print the raw song timers, for bug reports |
 
 Spoony only reads what the game already sends. It never sends anything to the server.
 

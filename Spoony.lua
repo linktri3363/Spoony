@@ -1,6 +1,6 @@
 _addon.name = 'Spoony'
 _addon.author = 'Linktri @ Asura'
-_addon.version = '1.1.1'
+_addon.version = '1.1.2'
 _addon.commands = {'spoony', 'songs'}
 
 -- Who has which bard songs, and for how long. Only reads what the game already sends; it never
@@ -37,10 +37,11 @@ local function say(text) windower.add_to_chat(207, 'Spoony: ' .. text) end
 local function save() settings:save() end
 
 --------------------------------------------------------------------------------------------------
--- Time: the server's clock, so a PC clock that's a little off doesn't matter
+-- Time: your PC's clock (with fractions). Packet 0x037's "Timestamp" is no use: it's the homepoint
+-- countdown, 66 minutes ahead of the real time while you're alive.
 --------------------------------------------------------------------------------------------------
-local start, offset = os.time() - os.clock(), 0
-local function now() return start + os.clock() + offset end
+local start = os.time() - os.clock()
+local function now() return start + os.clock() end
 
 --------------------------------------------------------------------------------------------------
 -- Who's who
@@ -211,6 +212,7 @@ local function u32(data, at)
     return a + b * 0x100 + c * 0x10000 + d * 0x1000000
 end
 
+local last_timers               -- for //spoony debug
 local blank_next = false        -- the first buff list after zoning is empty
 
 local function my_buffs(data)
@@ -231,6 +233,7 @@ local function my_buffs(data)
         end
     end
     T:set_list(me.id, list, t)
+    last_timers = {at = t, list = list}
     return true
 end
 
@@ -261,10 +264,6 @@ windower.register_event('incoming chunk', function(id, data)
         my_buffs(data)
     elseif id == 0x076 then
         party_buffs(data)
-    elseif id == 0x037 and #data >= 0x44 then
-        local diff = u32(data, 0x41) + VANA_EPOCH - (start + os.clock())
-        -- whole seconds only, so ignore small differences or the timers would jitter
-        if math.abs(diff) < 86400 and math.abs(diff - offset) > 1.5 then offset = diff end
     elseif id == 0x0DD and #data > 0x29 then
         local name = data:sub(0x29):match('^%a+')
         if name and #name >= 3 then ids[name] = u32(data, 5) end
@@ -349,6 +348,7 @@ local HELP = {
     '  guess <seconds> - Assumed duration for a bard whose songs never landed on you (now %d)',
     '  cap <2-5> - Song limit per bard outside your party (now %d)',
     '  clear - Forget everything outside your party;  button - Put the button back in your row',
+    '  debug - Print the raw song timers, for bug reports',
 }
 
 local function number(key, value, low, high, label)
@@ -382,6 +382,14 @@ windower.register_event('addon command', function(command, value)
         for id, m in pairs(T.members) do if not m.list then T.members[id] = nil end end
         say('Cleared.')
     elseif command == 'button' then button:reset()
+    elseif command == 'debug' then
+        local t = now()
+        say(('v%s  %s  PC clock %s'):format(_addon.version, bard and 'BRD' or 'not BRD', os.date('%Y-%m-%d %H:%M:%S')))
+        if not last_timers then say('No buff timers received yet.') return end
+        say(('Buff timers received %ds ago:'):format(math.floor(t - last_timers.at)))
+        for _, b in ipairs(last_timers.list) do
+            if tracker.KIND[b.id] then say(('  %s: %ds left'):format(tracker.KIND[b.id], math.floor(b.expires - t + 0.5))) end
+        end
     else
         for _, line in ipairs(HELP) do windower.add_to_chat(207, (line:gsub('%%d', function() return line:find('guess') and settings.guess or settings.cap end))) end
     end
