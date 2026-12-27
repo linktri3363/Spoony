@@ -21,6 +21,7 @@ local SETTLE = 1            -- wait this long after news before comparing notes 
 local LIST_WAIT = 5         -- a buff list older than a song gets this long to be replaced by a newer one
 local SAME_NEWS = 1.5       -- a list this close behind a song may still be from just before it
 local JUST_SUNG = 8         -- a song that vanishes this soon after another was sung was overwritten by it
+local SHOW_LOST = 10        -- how long a song you lost early is reported as lost
 local KEEP_LOST = 15        -- remember removed songs this long, in case the list was only blank for a moment
 local TRUST_CAP = 2
 local PC_MAX_ID = 0x01000000
@@ -78,7 +79,7 @@ function M:reset() self.members, self.casters = {}, {} end
 function M:member(id, name)
     local m = self.members[id]
     if not m then
-        m = {id = id, entries = {}, lost = {}, keep = {}, hit = {}, buffs = {}}
+        m = {id = id, entries = {}, lost = {}, gone = {}, keep = {}, hit = {}, buffs = {}}
         self.members[id] = m
     end
     if name then m.name = name end
@@ -117,11 +118,25 @@ local function add(m, e)
     m.entries[#m.entries + 1] = e
 end
 
+-- Another song just landed and nobody dispelled this one
+local function overwritten(m, e, now)
+    if m.hit[e.status] and now - m.hit[e.status] <= JUST_SUNG then return false end
+    for _, x in ipairs(m.entries) do
+        if x ~= e and x.cast and now - x.gained <= JUST_SUNG then return true end
+    end
+    return false
+end
+
 local function drop(m, e, now)
     for i, x in ipairs(m.entries) do
         if x == e then
             table.remove(m.entries, i)
-            if now then e.lost_at, e.doubt = now, nil; m.lost[#m.lost + 1] = e end
+            if now then
+                e.lost_at, e.doubt = now, nil
+                m.lost[#m.lost + 1] = e
+                local l = left(e, now)
+                if (not l or l > 3) and not overwritten(m, e, now) then m.gone[#m.gone + 1] = {e = e, at = now} end
+            end
             return
         end
     end
@@ -236,6 +251,7 @@ function M:message(id, msg, param, now)
 end
 
 function M:knocked_out(m, now)
+    for _, e in ipairs(m.entries) do m.gone[#m.gone + 1] = {e = e, at = now} end
     m.entries, m.lost, m.keep, m.ko = {}, {}, {}, true
     if m.list then m.list, m.list_at, m.buffs = {}, now, {} end    -- the old list is history
 end
@@ -385,6 +401,7 @@ end
 function M:tick(now)
     for id, m in pairs(self.members) do
         for i = #m.lost, 1, -1 do if now - m.lost[i].lost_at > KEEP_LOST then table.remove(m.lost, i) end end
+        for i = #m.gone, 1, -1 do if now - m.gone[i].at > SHOW_LOST then table.remove(m.gone, i) end end
         if m.list then
             if m.settle and now >= m.settle then self:reconcile(m, now) end
         else
@@ -424,6 +441,33 @@ function M:view(id, now)
         if a.key ~= b.key then return a.key > b.key end
         return (a.left or 0) > (b.left or 0)
     end)
+    return out
+end
+
+-- Your own songs: the ones you just lost first, then soonest to end first
+function M:mine(now)
+    local out, have = {}, {}
+    local m = self.members[self.me]
+    if not m then return out end
+    for _, e in ipairs(m.entries) do
+        have[e] = true
+        if e.song then have[e.song] = true end
+        local x, exact = M.ends(e)
+        out[#out + 1] = {name = e.song and e.song.name or M.KIND[e.status], left = x and x - now, exact = exact or false,
+            doubt = e.doubt or false, n = e.n}
+    end
+    table.sort(out, function(a, b)
+        local x, y = a.left or math.huge, b.left or math.huge
+        if x ~= y then return x < y end
+        return a.n < b.n
+    end)
+    local k = 0
+    for _, g in ipairs(m.gone) do
+        if not have[g.e] and not (g.e.song and have[g.e.song]) then
+            k = k + 1
+            table.insert(out, k, {name = g.e.song and g.e.song.name or M.KIND[g.e.status], lost = true})
+        end
+    end
     return out
 end
 

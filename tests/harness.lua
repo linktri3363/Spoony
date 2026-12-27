@@ -36,12 +36,14 @@ ME, ALLY, WHM, TRUST, ALLI, OUT, BRD2 = 101, 102, 103, 0x1000005, 201, 301, 202
 MOBS = {}
 local function mob(id, name) MOBS[id] = {id = id, name = name, status = 0, hpp = 100} return MOBS[id] end
 mob(ME, 'Linktri'); mob(ALLY, 'Lacia'); mob(WHM, 'Ripapa'); mob(TRUST, 'Ulmia'); mob(ALLI, 'Tanky'); mob(OUT, 'Passerby'); mob(BRD2, 'Singsong')
-PLAYER = {id = ME, name = 'Linktri', buffs = {}}
+PLAYER = {id = ME, name = 'Linktri', main_job = 'BRD', buffs = {}}
+TARGET = nil
 INFO = {logged_in = true, zone = 1}
 local function pm(id) return {name = MOBS[id].name, mob = MOBS[id], zone = 1, hpp = 100} end
 PARTY = {p0 = pm(ME), p1 = pm(ALLY), p2 = pm(WHM), p3 = pm(TRUST), a10 = pm(ALLI), a11 = pm(BRD2)}
 windower = {addon_path = '/tmp/spoony_test/x/', packets = {last_incoming = function() end},
   ffxi = {get_player = function() return PLAYER end, get_info = function() return INFO end, get_party = function() return PARTY end,
+    get_mob_by_target = function() return TARGET and MOBS[TARGET] end,
     get_mob_by_id = function(id) return MOBS[id] end},
   add_to_chat = function(_, s) CHAT[#CHAT + 1] = s end,
   get_windower_settings = function() return {ui_x_res = 1920, ui_y_res = 1080} end,

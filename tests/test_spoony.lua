@@ -137,5 +137,45 @@ server = function() return real() + 300 end
 fire('incoming chunk', 0x037, ('\0'):rep(0x40) .. pack(4, math.floor(server())) .. ('\0'):rep(8))
 sing(ME, 398, {ME, WHM}); mine{{198, 330}}; party{[WHM] = {198}}; wait(2)
 eq('wrong PC clock', row('Ripapa'):match('5:2[789]') ~= nil, true)
+-- 13. on BRD: whoever you target is picked out, if the toggle covers them
+cmd('party'); wait(1)
+TARGET = WHM; wait(1)
+eq('target on top', cols()[1] .. '/' .. cols()[2]:gsub('%s+', ' '), 'Target/Ripapa Minuet V 5:26 ')
+TARGET = ALLI; wait(1); eq('alliance target, party toggle', cols()[1] ~= 'Target', true)
+cmd('alliance'); wait(1); eq('alliance target, alliance toggle', cols()[2]:gsub('%s+', ' '), 'Tanky no songs')
+TARGET = OUT; wait(1); eq('outsider, alliance toggle', cols()[1] ~= 'Target', true)
+cmd('all'); wait(1); eq('outsider, all toggle', cols()[2]:gsub('%s+', ' '), 'Passerby none seen')
+sing(OUT, 418, {OUT}); wait(1); eq('outsider with a song', cols()[2]:gsub('%s+', ' '), 'Passerby Aria ~4:59 ')
+TARGET = nil; cmd('party')
+
+-- 14. any other job: only your own songs
+local strip = require('strip')
+local function own() return (strip.text():gsub('\\cs%b()', ''):gsub('\\cr', ''):gsub(' +', ' ')) end
+PLAYER.main_job = 'WAR'; mine{}; wait(20)
+eq('table closed off BRD', panel.is_open(), false)
+eq('hidden with no songs', strip.is_up(), false)
+sing(BRD2, 417, {ME, WHM}); mine{{214, 330}}; wait(2)
+sing(BRD2, 378, {ME, WHM}); mine{{214, 328}, {195, 120}}; wait(2)
+eq('own songs, soonest first', own(), "Army's Paeon 1:58\nHonor March 5:26")
+sing(BRD2, 398, {ME, WHM}); mine{{214, 326}, {198, 330}}; wait(2)
+eq('overwritten is not LOST', own(), 'Honor March 5:24\nValor Minuet V 5:28')
+print('\n' .. (strip.text():gsub('\\cs%b()', '')))
+fire('action', {actor_id = 0x1001000, category = 4, param = 260, targets = {{id = ME, actions = {{message = 341, param = 198}}}}}); mine{{214, 324}}; wait(2)
+eq('dispelled', own(), 'Valor Minuet V LOST\nHonor March 5:22')
+wait(11); eq('LOST goes away', own(), 'Honor March 5:11')
+MOBS[ME].status = 3; wait(1); eq('KO', own(), 'Honor March LOST')
+mine{}; wait(12); eq('hidden after KO', strip.is_up(), false); MOBS[ME].status = 0
+sing(BRD2, 417, {ME}); mine{{214, 330}}; wait(330); mine{}; wait(3)
+eq('ran out normally: no LOST', strip.is_up(), false)
+local sb = SETTINGS.button
+click(sb.x + 5, sb.y + 5); eq('button brings it up empty, to place it', own(), 'No songs')
+local mx, my = SETTINGS.mine.x, SETTINGS.mine.y
+fire('mouse', 1, mx + 10, my + 8, 0, false); fire('mouse', 0, mx + 40, my + 18, 0, false); fire('mouse', 2, mx + 40, my + 18, 0, false)
+eq('own drag spot', SETTINGS.mine.x - mx .. ',' .. SETTINGS.mine.y - my, '30,10')
+wait(12); eq('hides again', strip.is_up(), false); eq('still on', SETTINGS.open, true)
+sing(BRD2, 417, {ME}); mine{{214, 330}}; wait(2); eq('back with a song', strip.is_up(), true)
+click(strip.window():center('close')); wait(2); eq('X turns it off', strip.is_up() or SETTINGS.open, false)
+cmd(); wait(1); eq('on again', strip.is_up(), true)
+PLAYER.main_job = 'BRD'; wait(1); eq('back to BRD', panel.is_open() and not strip.is_up(), true)
 print(('\n%d passed, %d failed'):format(good, bad))
 if bad > 0 then os.exit(1) end

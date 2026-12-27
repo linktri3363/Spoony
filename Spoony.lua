@@ -1,6 +1,6 @@
 _addon.name = 'Spoony'
 _addon.author = 'Linktri @ Asura'
-_addon.version = '1.0.0'
+_addon.version = '1.1.0'
 _addon.commands = {'spoony', 'songs'}
 
 -- Who has which bard songs, and for how long. Only reads what the game already sends; it never
@@ -10,10 +10,12 @@ local config = require('config')
 local res = require('resources')
 local ui = require('linkui')
 local tracker = require('tracker')
-local panel = require('panel')
+local panel = require('panel')     -- on BRD: a table of everyone the toggle covers
+local strip = require('strip')     -- any other job: your own songs
 
 local settings = config.load({
-    pos = {x = 400, y = 300},
+    pos = {x = 400, y = 300},           -- the BRD table
+    mine = {x = 400, y = 300},          -- your own songs, on any other job
     button = {x = -9999, y = -9999},    -- -9999 = end of your button row
     open = true,
     scope = 'party',                    -- party, alliance, all
@@ -45,6 +47,7 @@ local function now() return start + os.clock() + offset end
 --------------------------------------------------------------------------------------------------
 local ids = {}              -- player name -> id, for people too far away to see
 local roster = {}           -- id -> true: you, your party, your alliance and their trusts
+local bard = false          -- on BRD main right now
 local parties = {}          -- {{id, name, trust, ko, away}, ...} x3
 local down = {}             -- id -> when their HP was first seen at 0
 
@@ -54,6 +57,7 @@ local function update_roster(t)
     local info, me = windower.ffxi.get_info(), windower.ffxi.get_player()
     if not info or not info.logged_in or not me then return false end
     T.me = me.id
+    bard = me.main_job == 'BRD'
     ids[me.name] = me.id
     local party = windower.ffxi.get_party() or {}
     local mine, complete = {}, true
@@ -107,6 +111,9 @@ local function groups(t)
     local out = {}
     local scope = settings.scope
     local titles = scope ~= 'party'
+    local target = windower.ffxi.get_mob_by_target('t')
+    local target_id = target and target.id
+    local picked                        -- the player you're targeting, if the toggle covers them
     for p = 1, scope == 'party' and 1 or 3 do
         local g = {title = titles and (p == 1 and 'Your party' or 'Party ' .. p) or nil, rows = {}}
         local any = false
@@ -115,6 +122,7 @@ local function groups(t)
                 r.songs = r.id and T:view(r.id, t) or {}
                 any = any or #r.songs > 0
                 g.rows[#g.rows + 1] = r
+                if r.id and r.id == target_id then r.target, picked = true, r end
             end
         end
         if #g.rows > 0 and (any or p == 1) then out[#out + 1] = g end
@@ -123,21 +131,51 @@ local function groups(t)
         local g = {title = 'Others', table = false, rows = {}}
         for id, m in pairs(T.members) do
             if not roster[id] and #m.entries > 0 then
-                g.rows[#g.rows + 1] = {name = m.name or '?', songs = T:view(id, t)}
+                local r = {name = m.name or '?', songs = T:view(id, t)}
+                g.rows[#g.rows + 1] = r
+                if id == target_id then r.target, picked = true, r end
             end
         end
         table.sort(g.rows, function(a, b) return a.name < b.name end)
         if #g.rows > 0 then out[#out + 1] = g end
+        if target and not picked and target_id > 0 and target_id < PC_MAX_ID and not roster[target_id] then
+            picked = {name = target.name or '?', songs = {}, target = true, ko = is_dead(target), unseen = true}
+        end
     end
+    if picked then table.insert(out, 1, {title = 'Target', table = false, rows = {picked}}) end
     return out
 end
 
-local function redraw() if panel.is_open() then panel.draw(groups(now())) end end
+local function redraw()
+    local t = now()
+    if panel.is_open() then panel.draw(groups(t)) end
+    if strip.is_on() then strip.draw(T:mine(t), t) end
+end
+
+-- The table on BRD, your own songs on everything else. Follows job changes.
+local function sync(placing)
+    if settings.open and bard then
+        strip.close()
+        panel.open()
+    elseif settings.open then
+        if panel.is_open() then panel.close() end
+        if placing or not strip.is_on() then strip.open(now(), placing) end
+    else
+        if panel.is_open() then panel.close() end
+        strip.close()
+    end
+end
 
 local function show(on)
     settings.open = on
     save()
-    if on then panel.open() else panel.close() end
+    sync(on)
+    redraw()
+end
+
+-- The button and //spoony. Off BRD, a window that's on but hidden (no songs) comes up for a moment instead.
+local function toggle()
+    show(not (settings.open and (bard or strip.is_up())))
 end
 
 local function set_scope(scope)
@@ -150,12 +188,13 @@ panel.init{
     settings = function() return settings end, save = save, redraw = redraw,
     on_scope = set_scope, on_close = function() show(false) end,
 }
+strip.init{settings = function() return settings end, save = save, on_close = function() show(false) end}
 
 local button = ui.launcher{
     name = 'Spoony', label = 'Songs', default_x = 710,
     pos = function() return settings.button end,
     set_pos = function(p) settings.button = p end,
-    on_click = function() show(not panel.is_open()) end,
+    on_click = toggle,
     save = save,
 }
 
@@ -244,6 +283,7 @@ windower.register_event('prerender', function()
     local t = now()
     if not update_roster(t) then return end
     T:tick(t)
+    sync()
     redraw()
 end)
 
@@ -251,6 +291,7 @@ windower.register_event('mouse', function(kind, x, y, delta, blocked)
     if blocked then return end
     if button:mouse(kind, x, y, delta) then return true end
     if panel.mouse(kind, x, y, delta) then return true end
+    if strip.mouse(kind, x, y, delta) then return true end
 end)
 
 local function begin()
@@ -259,7 +300,7 @@ local function begin()
     if not SCOPES[settings.scope] then settings.scope = 'party' end
     button:refresh()
     update_roster(now())
-    if settings.open then panel.open() end
+    sync()
 end
 
 windower.register_event('login', begin)
@@ -282,7 +323,8 @@ end)
 windower.register_event('logout', function()
     T:reset()
     roster, parties, ids, down = {}, {}, {}, {}
-    panel.close()
+    if panel.is_open() then panel.close() end
+    strip.close()
 end)
 
 --------------------------------------------------------------------------------------------------
@@ -291,7 +333,7 @@ end)
 local HELP = {
     'Commands (//spoony or //songs):',
     '  //spoony - Show or hide the window (same as the Songs button)',
-    '  party | alliance | all - Who to show; next - switch to the next one',
+    '  party | alliance | all - On BRD: who to show; next - switch to the next one',
     '  trusts - Show or hide trusts',
     '  size <8-16> - Text size;  opacity <20-100> - Background',
     '  guess <seconds> - Assumed duration for a bard whose songs never landed on you (now %d)',
@@ -309,20 +351,20 @@ end
 
 windower.register_event('addon command', function(command, value)
     command = (command or 'toggle'):lower()
-    if command == 'toggle' then show(not panel.is_open())
+    if command == 'toggle' then toggle()
     elseif command == 'show' then show(true)
     elseif command == 'hide' then show(false)
     elseif SCOPES[command] or command == 'next' then
         set_scope(command == 'next' and NEXT[settings.scope] or command)
-        say('Showing: ' .. SCOPES[settings.scope])
+        say('Showing: ' .. SCOPES[settings.scope] .. (bard and '' or '. That\'s for BRD; on other jobs you see your own songs.'))
     elseif command == 'trusts' then
         settings.trusts = not settings.trusts
         save(); redraw()
         say('Trusts ' .. (settings.trusts and 'shown.' or 'hidden.'))
-    elseif command == 'size' then number('font_size', value, 8, 16, 'Text size'); panel.reload()
+    elseif command == 'size' then number('font_size', value, 8, 16, 'Text size'); panel.reload(); strip.reload()
     elseif command == 'opacity' then
         local v = tonumber(value)
-        if v then settings.opacity = math.max(20, math.min(100, v)) / 100; save(); panel.reload() end
+        if v then settings.opacity = math.max(20, math.min(100, v)) / 100; save(); panel.reload(); strip.reload() end
         say(('Opacity: %d%%'):format(settings.opacity * 100 + 0.5))
     elseif command == 'guess' then number('guess', value, 120, 900, 'Assumed duration')
     elseif command == 'cap' then number('cap', value, 2, 5, 'Song limit')

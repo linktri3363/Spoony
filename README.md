@@ -9,7 +9,12 @@ see what's still up and what needs a re-sing.
     Lacia    5:14   --      5:20    5:22
     Ripapa   KO
 
-(Sample names and times.) Works on any job, not just BRD.
+(Sample names and times.)
+
+- **On BRD:** a table of your party, your alliance or everyone nearby.
+- **On any other job:** just your own songs.
+
+It switches by itself when you change jobs.
 
 ## Install
 
@@ -20,9 +25,20 @@ Clone this repo into `Windower/addons` so the folder is named `Spoony`, then:
 A **Songs** button joins your button row. Click it to show or hide the window. Drag the button or the window's top
 bar to move them.
 
-## Who it shows
+## On any other job
 
-Click **Party**, **Alliance** or **All** at the top of the window.
+    Valor Minuet V  LOST
+    Honor March     0:42
+    Blade Madrigal  4:51
+
+Your own songs, soonest to end first. Every time is exact. A song you lose early (dispelled, KO) stays up as `LOST`
+for 10 seconds. The window hides when you have no songs; click the **Songs** button to bring it up for a few seconds
+so you can move it.
+
+## On BRD: who it shows
+
+Click **Party**, **Alliance** or **All** at the top of the window. If you target someone the toggle covers, they're
+also shown on their own line at the top.
 
 | Who | Which songs | Time left |
 |---|---|---|
@@ -56,7 +72,7 @@ Estimates use how long that bard's songs last on you. Until one has landed on yo
 | Command | What it does |
 |---|---|
 | `//spoony` | Show or hide the window |
-| `//spoony party` / `alliance` / `all` | Who to show |
+| `//spoony party` / `alliance` / `all` | On BRD: who to show |
 | `//spoony next` | Switch to the next of those (handy for a keybind) |
 | `//spoony trusts` | Show or hide trusts |
 | `//spoony size <8-16>` | Text size |

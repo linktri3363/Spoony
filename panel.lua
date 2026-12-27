@@ -42,6 +42,7 @@ local function fit(s, n) return s .. (' '):rep(n - #s) end
 
 local function name_text(row)
     if row.ko then return RED end
+    if row.target then return GOLD end
     if row.away then return DIM end
     return WHITE
 end
@@ -67,7 +68,7 @@ function P.group_lines(group)
     name_w = name_w + 2
     if #cols == 0 then
         for _, r in ipairs(group.rows) do
-            out[#out + 1] = name_text(r) .. fit(r.name, name_w) .. (r.ko and 'KO' or DIM .. 'no songs')
+            out[#out + 1] = name_text(r) .. fit(r.name, name_w) .. (r.ko and 'KO' or DIM .. (r.unseen and 'none seen' or 'no songs'))
         end
         return out
     end
@@ -128,7 +129,8 @@ function P.build(groups)
 end
 
 --------------------------------------------------------------------------------------------------
-local function measure()
+-- Window size for a text; `drawn`: Windower has already drawn exactly this text, so its real size is known
+function P.measure(win, body, drawn, min_w, title_h, pad)
     local _, size = win:font()
     local rows, longest = 0, 0
     for line in (body .. '\n'):gmatch('(.-)\n') do
@@ -136,19 +138,18 @@ local function measure()
         longest = math.max(longest, ui.visible_len(line))
     end
     local tw, th = longest * size * ui.CHAR_W, rows * size * 1.6
-    -- Windower knows the real size once the text has been drawn
     local label = win:get('body') and win:get('body').label
     if label and label.extents then
         local rw, rh = label:extents()
-        if rw and rw > 0 and rh and rh > 0 and shown == body then tw, th = rw, rh end
+        if rw and rw > 0 and rh and rh > 0 and drawn then tw, th = rw, rh end
     end
-    return math.max(MIN_W, math.ceil(tw) + 2 * PAD), TITLE_H + math.ceil(th) + 2 * PAD
+    return math.max(min_w, math.ceil(tw) + 2 * pad), title_h + math.ceil(th) + 2 * pad
 end
 
 local function render()
     if not win or not win:is_open() then return end
     if shown ~= body then win:set_text('body', body) end
-    local nw, nh = measure()
+    local nw, nh = P.measure(win, body, shown == body, MIN_W, TITLE_H, PAD)
     shown = body
     if nw ~= w or nh ~= h then
         w, h = nw, nh
