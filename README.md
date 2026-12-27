@@ -1,0 +1,77 @@
+# Setlist
+
+Shows which bard songs everyone has, and how long each one has left. When someone dies or gets dispelled, you can
+see what's still up and what needs a re-sing.
+
+             March  Minuet  Minuet  Madrigal
+             Honor  V       IV      Blade
+    Linktri  5:14   5:17    5:20    5:22
+    Lacia    5:14   --      5:20    5:22
+    Ripapa   KO
+
+(Sample names and times.) Works on any job, not just BRD.
+
+## Install
+
+Clone this repo into `Windower/addons` so the folder is named `Setlist`, then:
+
+    //lua load setlist
+
+A **Songs** button joins your button row. Click it to show or hide the window. Drag the button or the window's top
+bar to move them.
+
+## Who it shows
+
+Click **Party**, **Alliance** or **All** at the top of the window.
+
+| Who | Which songs | Time left |
+|---|---|---|
+| You | Exact, from the game | Exact |
+| Your party | Which types: exact, from the game. Which Minuet or March: from seeing it sung | Exact if the same cast also hit you, otherwise an estimate |
+| Trusts, alliance, other players | Worked out from what happens near you | Estimate |
+
+The game sends no buff list for trusts, the alliance or other players. For them, anything that happened out of range,
+or before you loaded Setlist, won't show, and a song can stay up after it was really lost.
+
+## Reading the times
+
+| You see | It means |
+|---|---|
+| `4:51` | Exact time left |
+| `~4:51` | Estimate |
+| `4:51?` | They lost one of the songs marked `?`. The game only says "a Minuet", not which one |
+| `?` | They have it, but the time isn't known |
+| `?` under a song's name | They have it, but it was sung before Setlist was watching |
+| `--` | Missing: someone else in that party has it |
+
+Orange is under a minute, red is under 30 seconds.
+
+Estimates use how long that bard's songs last on you. Until one has landed on you, Setlist assumes 4 minutes
+(`//songs guess` changes that). Troubadour doubles the estimate.
+
+## Commands
+
+`//songs` or `//setlist`
+
+| Command | What it does |
+|---|---|
+| `//songs` | Show or hide the window |
+| `//songs party` / `alliance` / `all` | Who to show |
+| `//songs next` | Switch to the next of those (handy for a keybind) |
+| `//songs trusts` | Show or hide trusts |
+| `//songs size <8-16>` | Text size |
+| `//songs opacity <20-100>` | Background |
+| `//songs guess <seconds>` | Assumed duration for a bard whose songs never landed on you |
+| `//songs cap <2-5>` | Songs per bard outside your party (4; Clarion Call adds one) |
+| `//songs clear` | Forget everyone the game doesn't report on |
+| `//songs button` | Put the button back in your row |
+
+Setlist only reads what the game already sends. It never sends anything to the server.
+
+## Tests
+
+`pip install lupa`, then from this folder: `python tests/run.py tests/test_setlist.lua`
+
+## License
+
+MIT. By Linktri @ Asura. Uses [LinkUI](https://github.com/linktri3363/LinkUI).
