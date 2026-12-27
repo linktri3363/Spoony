@@ -1,6 +1,6 @@
 dofile('tests/harness.lua')
-os.execute('mkdir -p /tmp/setlist_test/x; rm -f /tmp/setlist_test/linkui_buttons.txt')
-dofile('Setlist.lua')
+os.execute('mkdir -p /tmp/spoony_test/x; rm -f /tmp/spoony_test/linkui_buttons.txt')
+dofile('Spoony.lua')
 local panel = require('panel')
 local good, bad = 0, 0
 local function plain() return (panel.text():gsub('\\cs%b()', ''):gsub('\\cr', '')) end

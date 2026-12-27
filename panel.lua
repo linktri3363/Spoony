@@ -1,5 +1,5 @@
 --[[
-    Setlist's window (LinkUI). One table per party: players down the side, songs across the top,
+    Spoony's window (LinkUI). One table per party: players down the side, songs across the top,
     time left in the middle. Groups with a lot of different songs get one line per player instead.
 ]]
 
@@ -19,7 +19,7 @@ local LEGEND = table.concat({
     RED .. '--' .. DIM .. '     missing: someone else in the party has it',
 }, '\n')
 
-local o, win                    -- options from Setlist.lua, the LinkUI window
+local o, win                    -- options from Spoony.lua, the LinkUI window
 local body, help, shown = '', false, nil
 local w, h = MIN_W, 80
 

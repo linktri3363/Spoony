@@ -40,7 +40,7 @@ PLAYER = {id = ME, name = 'Linktri', buffs = {}}
 INFO = {logged_in = true, zone = 1}
 local function pm(id) return {name = MOBS[id].name, mob = MOBS[id], zone = 1, hpp = 100} end
 PARTY = {p0 = pm(ME), p1 = pm(ALLY), p2 = pm(WHM), p3 = pm(TRUST), a10 = pm(ALLI), a11 = pm(BRD2)}
-windower = {addon_path = '/tmp/setlist_test/x/', packets = {last_incoming = function() end},
+windower = {addon_path = '/tmp/spoony_test/x/', packets = {last_incoming = function() end},
   ffxi = {get_player = function() return PLAYER end, get_info = function() return INFO end, get_party = function() return PARTY end,
     get_mob_by_id = function(id) return MOBS[id] end},
   add_to_chat = function(_, s) CHAT[#CHAT + 1] = s end,

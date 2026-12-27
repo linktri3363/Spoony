@@ -1,7 +1,7 @@
-_addon.name = 'Setlist'
+_addon.name = 'Spoony'
 _addon.author = 'Linktri @ Asura'
 _addon.version = '1.0.0'
-_addon.commands = {'songs', 'setlist'}
+_addon.commands = {'spoony', 'songs'}
 
 -- Who has which bard songs, and for how long. Only reads what the game already sends; it never
 -- sends anything to the server.
@@ -31,7 +31,7 @@ local PC_MAX_ID = 0x01000000
 local VANA_EPOCH = 1009810800           -- 2002-01-01 in Japan: the server counts from here
 local WRAP = 0x100000000 / 60           -- buff timers count 60ths of a second and wrap every 2.27 years
 
-local function say(text) windower.add_to_chat(207, 'Setlist: ' .. text) end
+local function say(text) windower.add_to_chat(207, 'Spoony: ' .. text) end
 local function save() settings:save() end
 
 --------------------------------------------------------------------------------------------------
@@ -152,7 +152,7 @@ panel.init{
 }
 
 local button = ui.launcher{
-    name = 'Setlist', label = 'Songs', default_x = 710,
+    name = 'Spoony', label = 'Songs', default_x = 710,
     pos = function() return settings.button end,
     set_pos = function(p) settings.button = p end,
     on_click = function() show(not panel.is_open()) end,
@@ -289,8 +289,8 @@ end)
 -- Commands
 --------------------------------------------------------------------------------------------------
 local HELP = {
-    'Commands (//songs or //setlist):',
-    '  //songs - Show or hide the window (same as the Songs button)',
+    'Commands (//spoony or //songs):',
+    '  //spoony - Show or hide the window (same as the Songs button)',
     '  party | alliance | all - Who to show; next - switch to the next one',
     '  trusts - Show or hide trusts',
     '  size <8-16> - Text size;  opacity <20-100> - Background',

@@ -1,5 +1,5 @@
 --[[
-    Setlist's song tracker: who has which songs, and for how long. No drawing here.
+    Spoony's song tracker: who has which songs, and for how long. No drawing here.
 
     What the game tells us, best first:
       0x063 (you)      every buff you have, each with its exact end time
