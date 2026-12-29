@@ -204,5 +204,36 @@ cmd(); wait(1); eq('hides again', plain(), '')
 sing(BRD2, 417, {ME}); mine{{214, 330}}; wait(2); eq('back with a song', own(), 'Honor March 5:28')
 PLAYER.status = 4; wait(1); eq('hidden in cutscenes', plain(), ''); PLAYER.status = 0
 PLAYER.main_job = 'BRD'; wait(1); eq('back to BRD', cols()[1]:gsub('%s+', ' '), 'Songs March Minuet ')
+
+-- 15. Odyssey: every floor is a loading screen, and buff timers stand still during those
+cmd('clear'); cmd('guess', '240'); mine{}; party{[WHM] = {}}; wait(20)
+local five = {417, 418, 398, 397, 396}
+local sung, status = {}, {214, 213, 198, 198, 198}
+for i, id in ipairs(five) do
+  sing(ME, id, {ME, WHM}); sung[i] = CLOCK
+  local l, p = {}, {}
+  for k = 1, i do l[k] = {status[k], (k == 2 and 280 or 330) - (CLOCK - sung[k])}; p[k] = status[k] end
+  mine(l); party{[WHM] = p}; wait(4)
+end
+wait(6)
+local function names() return cols()[1]:gsub('%s+', ' ') .. '/' .. cols()[2]:gsub('%s+', ' ') end
+local function now_left(pause) local l = {} for k = 1, 5 do l[k] = {status[k], (k == 2 and 280 or 330) + pause - (CLOCK - sung[k])} end return l end
+local before = names()
+eq('five songs', before, 'Songs March Aria Minuet Minuet Minuet / Honor V IV III ')
+eq('five times', row('Linktri'), 'Linktri 5:04 4:18 5:12 5:16 5:20')
+fire('incoming chunk', 0x00A, ''); mine{}; wait(2); mine(now_left(8)); wait(2)
+eq('8s loading screen: same songs', names(), before)
+eq('your times moved 8s', row('Linktri'), 'Linktri 5:08 4:22 5:16 5:20 5:24')
+eq('party moved along, as estimates', row('Ripapa'), 'Ripapa ~5:08 ~4:22 ~5:16 ~5:20 ~5:24')
+-- next floor, and Minuet V got dispelled during it
+local l = now_left(19); table.remove(l, 3); mine(l); wait(2)
+eq('second floor, V lost', row('Linktri'), 'Linktri 5:17 4:31 -- 5:29 5:33')
+-- times drifting by fractions of a second at a time are followed too
+for d = 1, 12 do l = now_left(19 + d * 0.4); table.remove(l, 3); mine(l); wait(2) end
+eq('slow drift', names(), before)
+eq('slow drift times', row('Linktri'), 'Linktri 4:58 4:12 -- 5:10 5:14')
+-- an untimed song goes by the bard's longest recent one, not the last (short) one
+sing(ME, 388, {WHM}); party{[WHM] = {214, 213, 198, 198, 196}}; wait(2)
+eq('Ballad estimate', row('Ripapa'):match('(~%S+)$'), '~5:28')
 print(('\n%d passed, %d failed'):format(good, bad))
 if bad > 0 then os.exit(1) end

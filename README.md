@@ -71,6 +71,9 @@ Times use your PC's clock. If they're all off by the same amount, sync your cloc
 
 White is exact and blue is an estimate. Orange is under a minute, red is under 30 seconds.
 
+Buff timers stand still during loading screens. Yours are corrected right away. Your party's are moved by the same
+amount and shown as estimates (`~`) until the next song, since everyone loads at a different speed.
+
 Estimates use how long that bard's songs last on you. Until one has landed on you, Spoony assumes 4 minutes
 (`//spoony guess` changes that). Troubadour doubles the estimate.
 

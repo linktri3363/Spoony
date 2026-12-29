@@ -10,7 +10,7 @@ local V = {}
 local LABEL, VALUE, DIM = '\\cs(200,220,255)', '\\cs(255,255,255)', '\\cs(150,160,180)'
 local GOLD, BLUE, ORANGE, RED = '\\cs(255,215,120)', '\\cs(140,220,255)', '\\cs(255,165,0)', '\\cs(255,90,90)'
 local END = '\\cr'
-local MAX_COLS = 8
+local MAX_COLS = 10
 
 local function clock(s)
     s = math.max(0, math.floor(s + 0.5))

@@ -1,6 +1,6 @@
 _addon.name = 'Spoony'
 _addon.author = 'Linktri @ Asura'
-_addon.version = '1.2.0'
+_addon.version = '1.2.1'
 _addon.commands = {'spoony', 'songs'}
 
 -- Who has which bard songs, and for how long. Only reads what the game already sends; it never
@@ -90,6 +90,7 @@ local function update_roster(t)
                         down[id] = nil
                     end
                     local m = T.members[id]
+                    if m then m.away = row.away end
                     if m and row.ko and not m.ko then T:knocked_out(m, t) end
                     if m and not row.ko then m.ko = false end
                 end

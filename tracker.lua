@@ -23,6 +23,8 @@ local SAME_NEWS = 1.5       -- a list this close behind a song may still be from
 local JUST_SUNG = 8         -- a song that vanishes this soon after another was sung was overwritten by it
 local SHOW_LOST = 10        -- how long a song you lost early is reported as lost
 local KEEP_LOST = 15        -- remember removed songs this long, in case the list was only blank for a moment
+local MAX_SHIFT = 180         -- the longest pause (loading screen) we'll believe
+local LEARN_AGE = 1200        -- a bard's durations older than this say little about the gear they use now
 local TRUST_CAP = 2
 local PC_MAX_ID = 0x01000000
 
@@ -94,7 +96,7 @@ end
 
 -- When an entry ends, and whether that's exact. nil = no idea.
 function M.ends(e)
-    if e.expires then return e.expires, true end
+    if e.expires then return e.expires, not e.approx end
     if e.cast then return e.cast.expires, e.cast.exact end
     return nil, false
 end
@@ -164,13 +166,19 @@ function M:learn(cast, duration)
     local c = self:caster(cast.caster)
     -- stored as if without Troubadour, which doubles everything
     local d = cast.troubadour and duration / 2 or duration
-    c.learned[cast.song.id] = d
-    if d > BASE * 1.1 then c.learned.any = d end   -- a deliberately short dummy song says nothing about the others
+    c.learned[cast.song.id] = {d = d, at = cast.t}
 end
 
-function M:estimate(caster, song, troubadour)
+function M:estimate(caster, song, troubadour, now)
     local l = self:caster(caster).learned
-    local d = l[song.id] or l.any or (caster >= PC_MAX_ID and BASE or self.opts.guess or 240)
+    local d = l[song.id] and l[song.id].d
+    if not d then
+        -- a song of theirs we haven't timed: go by their longest recent one, since dummy songs are short on purpose
+        for _, x in pairs(l) do
+            if now - x.at <= LEARN_AGE and x.d > BASE * 1.1 then d = math.max(d or 0, x.d) end
+        end
+    end
+    d = d or (caster >= PC_MAX_ID and BASE or self.opts.guess or 240)
     return troubadour and d * 2 or d
 end
 
@@ -194,7 +202,7 @@ function M:action(act, now, wanted, name_of)
                         local troubadour = self:has_buff(act.actor_id, TROUBADOUR, now)
                         cast = {song = song, caster = act.actor_id, t = now, troubadour = troubadour,
                             clarion = self:has_buff(act.actor_id, CLARION, now),
-                            expires = now + self:estimate(act.actor_id, song, troubadour), exact = false}
+                            expires = now + self:estimate(act.actor_id, song, troubadour, now), exact = false}
                     end
                     self:gain(self:member(target.id, name_of(target.id)), cast, now)
                 end
@@ -317,7 +325,7 @@ local function unknown(m, status, expires)
         local x, exact = M.ends(e)
         if e.status == status and (not expires or not exact or math.abs(x - expires) < 1) then
             table.remove(m.lost, i)
-            if expires then e.expires = expires end
+            if expires then e.expires, e.approx = expires, nil end
             m.entries[#m.entries + 1] = e
             return
         end
@@ -331,6 +339,7 @@ function M:reconcile(m, now)
     for _, b in ipairs(m.list) do want[b.id] = want[b.id] or {}; table.insert(want[b.id], b) end
     for _, e in ipairs(m.entries) do want[e.status] = want[e.status] or {} end
 
+    if m.timed then self:follow_shift(m, now) end
     for status, real in pairs(want) do
         local list = of_status(m, status)
         -- a song newer than the list: give the next list a moment to arrive
@@ -351,6 +360,64 @@ function M:reconcile(m, now)
         end
     end
     m.settle = again and now + 0.5 or nil
+end
+
+-- Buff timers stand still during loading screens (each floor in Odyssey, for one), which moves all your
+-- end times by the same amount. Find the move that makes the most songs fit, and move our times along.
+function M:follow_shift(m, now)
+    local known, new = {}, {}
+    for _, e in ipairs(m.entries) do
+        local x, exact = M.ends(e)
+        if exact then known[#known + 1] = {e = e, x = x}
+        elseif e.cast and now - e.gained <= JUST_SUNG then new[#new + 1] = e end
+    end
+    local function fits(shift)
+        local used, n, newest = {}, 0, nil
+        for _, k in ipairs(known) do
+            for i, b in ipairs(m.list) do
+                if not used[i] and b.id == k.e.status and math.abs(b.expires - k.x - shift) < 0.5 then
+                    used[i] = true
+                    n = n + 1
+                    if k.e.gained then newest = math.max(newest or 0, k.e.gained) end
+                    break
+                end
+            end
+        end
+        -- a song just sung accounts for a new time too; without this, singing over one of several evenly
+        -- spaced songs would look like a pause
+        for _, e in ipairs(new) do
+            for i, b in ipairs(m.list) do
+                if not used[i] and b.id == e.status and b.expires - e.gained >= BASE * 0.9 then used[i] = true; n = n + 1; break end
+            end
+        end
+        return n, newest
+    end
+    local best, best_n, newest = 0, fits(0)
+    for _, k in ipairs(known) do
+        for _, b in ipairs(m.list) do
+            local shift = b.expires - k.x
+            if b.id == k.e.status and math.abs(shift) <= MAX_SHIFT then
+                local n, last = fits(shift)
+                if n > best_n or (n == best_n and n > 0 and math.abs(shift) < math.abs(best)) then
+                    best, best_n, newest = shift, n, last
+                end
+            end
+        end
+    end
+    if best == 0 then return end
+    for _, k in ipairs(known) do k.e.expires = k.x + best end
+    -- your party went through the same loading screen, give or take a few seconds
+    for _, other in pairs(self.members) do
+        if other ~= m and other.list and not other.away then
+            for _, e in ipairs(other.entries) do
+                local x, exact = M.ends(e)
+                if x and e.gained and newest and e.gained <= newest + 1 then
+                    e.expires = x + best
+                    e.approx = not exact or math.abs(best) > 2 or nil
+                end
+            end
+        end
+    end
 end
 
 -- You: every song's end time is known, so each one can be told apart
@@ -385,7 +452,7 @@ function M:match_times(m, status, list, real, now)
                 e.cast.expires, e.cast.exact = t, true
                 self:learn(e.cast, t - e.cast.t)
             else
-                e.expires = t
+                e.expires, e.approx = t, nil
             end
         elseif fresh and m.list_at < e.gained + SAME_NEWS and now - e.gained <= LIST_WAIT then
             again = true
